@@ -1,0 +1,35 @@
+model: deterministic_chain
+nodes:
+  - roi_id: A
+    matrix_index: 0
+    hemisphere: unknown
+    lobe: synthetic
+    volume_mm3: 1.0
+    centroid_mm: [0.0, 0.0, 0.0]
+  - roi_id: B
+    matrix_index: 1
+    hemisphere: unknown
+    lobe: synthetic
+    volume_mm3: 1.0
+    centroid_mm: [1.0, 0.0, 0.0]
+  - roi_id: C
+    matrix_index: 2
+    hemisphere: unknown
+    lobe: synthetic
+    volume_mm3: 1.0
+    centroid_mm: [2.0, 0.0, 0.0]
+  - roi_id: D
+    matrix_index: 3
+    hemisphere: unknown
+    lobe: synthetic
+    volume_mm3: 1.0
+    centroid_mm: [3.0, 0.0, 0.0]
+edges:
+  - [A, B, 1.0]
+  - [B, C, 1.0]
+  - [C, D, 1.0]
+fractions: [0.0, 1.0, 0.0, 0.0]
+threshold: 0.5
+steps: 3
+replicates: 1
+seed: 42

@@ -1,0 +1,1 @@
+"""M0 uses local synthetic configuration only; clinical ingestion is not implemented."""

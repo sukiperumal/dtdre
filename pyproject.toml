@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dtdre"
+version = "0.1.0"
+description = "Reproducible M0 synthetic network and virtual resection validation for DTDRE"
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "matplotlib==3.10.8",
+  "numpy==2.3.3",
+  "PyYAML==6.0.3",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.0.2"]
+
+[project.scripts]
+dtdre = "dtdre.cli.main:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

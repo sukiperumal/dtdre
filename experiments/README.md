@@ -1,0 +1,1 @@
+Versioned experiment protocols and lightweight run definitions belong here. Generated run outputs are kept under `runs/` and ignored by Git; do not store patient data or credentials in either directory.
