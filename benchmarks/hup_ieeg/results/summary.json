@@ -1,0 +1,8 @@
+{
+ "patients": 58,
+ "contacts": 6419,
+ "seizures": 213,
+ "seizure_free": 36,
+ "mri_negative": 30,
+ "mri_negative_free": 15
+}

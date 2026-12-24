@@ -153,7 +153,9 @@ def subject(s, meta, out):
     inter = [f for f in ch if "task-interictal" in f][:2]; ict = [f for f in ch if "task-ictal" in f]
     key = lambda f: "ds004100/" + os.path.relpath(f, meta).replace("channels.tsv", "ieeg.edf")
     clips = [load(key(f), 0, 300, good)[:2] for f in inter]
-    amp = np.median([x.std(1) for x, _ in clips], 0); med = np.median(amp[amp > 0])
+    if not clips:  # one patient has seizures only: judge contact quality on the first seizure clip
+        clips_q = [load(key(ict[0]), 0, 60, good)[:2]]
+    amp = np.median([x.std(1) for x, _ in clips or clips_q], 0); med = np.median(amp[amp > 0])
     keep = (amp > .1 * med) & (amp < 10 * med)
     good = [c for c, k in zip(good, keep) if k]; F = {}; acc = {}
     def add(k, v): acc.setdefault(k, []).append(np.asarray(v))

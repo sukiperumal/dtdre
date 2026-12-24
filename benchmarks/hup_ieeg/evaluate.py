@@ -1,14 +1,16 @@
-"""Join frozen contact scores with onset labels and outcomes. Usage: evaluate.py FEAT SIM participants.tsv OUT"""
-import sys, glob, os, json
+"""Join frozen contact scores with onset labels and outcomes. Usage: evaluate.py FEAT SIM BIPOLAR OPENSOURCE participants.tsv OUT"""
+import sys, glob, os, json, warnings; warnings.filterwarnings("ignore")
 import numpy as np, pandas as pd
 from scipy.stats import rankdata, hypergeom
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-feat, sim, ptsv, out = sys.argv[1:5]; os.makedirs(out, exist_ok=True)
+feat, sim, bip, opn, ptsv, out = sys.argv[1:7]; os.makedirs(out, exist_ok=True)
 INTER = ["spike_rate", "hfo_rate", "bandpower_z", "node_strength", "source_sink", "fragility_inter", "bistable", "theta"]
 ICTAL = ["fragility_ictal", "ei", "hf_rise"]; B = 2000
+# Added after the first look at results: bipolar montage, and released third-party code.
+EXTRA = ["bandpower_z_bipolar", "hfo_open", "ei_open", "fragility_open"]
 P = pd.read_csv(ptsv, sep="\t"); P.participant_id = P.participant_id.str.strip(); P = P.set_index("participant_id")
 
 
@@ -22,21 +24,39 @@ D = {}
 for f in sorted(glob.glob(f"{feat}/*.npz")):
     s = os.path.basename(f)[:-4]; d = dict(np.load(f)); g = f"{sim}/{s}.npz"
     if os.path.exists(g): d.update(np.load(g))
+    b = f"{bip}/{s}.npz"
+    if os.path.exists(b): b = np.load(b); d.update(bp2=b["bp"], xyz2=b["xyz"], pairs=b["pairs"])
+    q = f"{opn}/{s}.npz"
+    if os.path.exists(q): d.update(np.load(q))
+    q = f"{opn}/{s}_0.frag"
+    if os.path.exists(q): d["fragility_open"] = np.loadtxt(q)
+    if "net" in d: d["node_strength"] = d["net"].sum(1)
     D[s] = d
 ids = list(D); Pt = P.loc[ids]; good = (Pt.outcome == "S").to_numpy()
 neg = (Pt.lesion_status == "NON-LESIONAL").to_numpy()
 
 # Normative band power map, tested patient left out; contacts mirrored to one hemisphere.
-norm = [(s, np.abs(d["xyz"][k] * [1, 0, 0]) + d["xyz"][k] * [0, 1, 1], d["bp"][k])
-        for s, d in D.items() if Pt.outcome[s] == "S" for k in [~d["soz"] & ~d["res"] & np.isfinite(d["xyz"]).all(1)]]
-for s, d in D.items():
-    X = np.vstack([x for t, x, _ in norm if t != s]); V = np.vstack([v for t, _, v in norm if t != s])
-    x = np.abs(d["xyz"] * [1, 0, 0]) + d["xyz"] * [0, 1, 1]; z = np.full(len(x), np.nan)
-    for i in np.where(np.isfinite(x).all(1))[0]:
-        r = np.linalg.norm(X - x[i], axis=1); k = r < 15
-        if k.sum() < 30: k = np.argsort(r)[:30]
-        z[i] = np.abs((d["bp"][i] - V[k].mean(0)) / V[k].std(0)).max()
-    d["bandpower_z"] = z
+fold = lambda x: np.abs(x * [1, 0, 0]) + x * [0, 1, 1]
+def abnormality(bp, xyz, lab):
+    """Max absolute z over bands for every site, against healthy-looking sites within 15 mm."""
+    ref = {}
+    for s, d in D.items():
+        if bp in d and Pt.outcome[s] == "S":
+            k = ~lab(d) & np.isfinite(d[xyz]).all(1); ref[s] = (fold(d[xyz][k]), d[bp][k])
+    for s, d in D.items():
+        if bp not in d: continue
+        X = np.vstack([v[0] for t, v in ref.items() if t != s]); V = np.vstack([v[1] for t, v in ref.items() if t != s])
+        x = fold(d[xyz]); z = np.full(len(x), np.nan)
+        for i in np.where(np.isfinite(x).all(1))[0]:
+            r = np.linalg.norm(X - x[i], axis=1); k = r < 15
+            if k.sum() < 30: k = np.argsort(r)[:30]
+            z[i] = np.abs((d[bp][i] - V[k].mean(0)) / V[k].std(0)).max()
+        yield d, z
+inv = lambda d: d["soz"] | d["res"]
+for d, z in abnormality("bp", "xyz", inv): d["bandpower_z"] = z
+for d, z in list(abnormality("bp2", "xyz2", lambda d: inv(d)[d["pairs"]].any(1))):
+    v = [z[(d["pairs"] == i).any(1)] for i in range(len(d["soz"]))]
+    d["bandpower_z_bipolar"] = np.array([np.nanmean(q) if np.isfinite(q).any() else np.nan for q in v])
 
 # Combined models. Rank average is untrained. The logistic model learns onset contacts, patient left out.
 rk = lambda v: pd.Series(v).rank(pct=True).fillna(.5).to_numpy()
@@ -45,13 +65,13 @@ def mat(d, ms): return np.stack([rk(d[m]) if m in d else np.full(len(d["soz"]), 
 for name, ms in [("rank_mean_inter", BASE), ("rank_mean_ictal", ICTAL)]:
     for d in D.values():
         if any(m in d for m in ms): d[name] = mat(d, ms).mean(1)
-M = {s: mat(d, BASE) for s, d in D.items()}
-for s in ids:
-    tr = [t for t in ids if t != s and D[t]["soz"].any()]
+M = {s: mat(d, BASE) for s, d in D.items() if "bp" in d}
+for s in M:
+    tr = [t for t in M if t != s and D[t]["soz"].any()]
     X = np.vstack([M[t] for t in tr]); y = np.concatenate([D[t]["soz"] for t in tr])
     w = np.concatenate([np.where(D[t]["soz"], .5 / D[t]["soz"].sum(), .5 / (~D[t]["soz"]).sum()) for t in tr])
-    D[s]["learned_inter"] = LogisticRegression(C=1.).fit(X, y, sample_weight=w * len(y) / w.sum()).decision_function(M[s])
-MODELS = INTER + ["rank_mean_inter", "learned_inter"] + ICTAL + ["rank_mean_ictal"]
+    D[s]["learned_inter"] = LogisticRegression(C=1.0).fit(X, y, sample_weight=w * len(y) / w.sum()).decision_function(M[s])
+MODELS = INTER + ["rank_mean_inter", "learned_inter"] + ICTAL + ["rank_mean_ictal"] + EXTRA
 
 rng = np.random.default_rng(0); boots = rng.integers(0, len(ids), (B, len(ids)))
 def ci(v, mask):

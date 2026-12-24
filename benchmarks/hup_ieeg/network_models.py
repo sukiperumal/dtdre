@@ -46,7 +46,9 @@ def bisect(f, target, lo, hi, it=9):
 
 
 def main(feat, out, s):
-    t0 = time.time(); d = np.load(f"{feat}/{s}.npz"); C = d["net"]; res = d["res"]; n = len(C)
+    t0 = time.time(); d = np.load(f"{feat}/{s}.npz")
+    if "net" not in d: return print(s, "no interictal clip")
+    C = d["net"]; res = d["res"]; n = len(C)
     # Global settings: half the horizon to escape; half the time in seizure state.
     top = np.linalg.eigvalsh(C)[-1]
     beta = bisect(lambda b: -bistable(C, b, reps=24).mean(), -60., .01 / top, 1.5 / top)
