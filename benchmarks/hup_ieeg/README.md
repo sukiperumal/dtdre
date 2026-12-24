@@ -34,4 +34,4 @@ Results are in `results/`: `localisation.csv`, `localisation_paired.csv`, `outco
     python evaluate.py FEAT SIM BIP OPEN participants.tsv results
 
 Patients missing from some rows: HUP158 has no interictal clip, HUP165 no seizure clip, HUP132 no marked
-contacts. HFO rows need at least 400 Hz sampling.
+contacts. EZFragility stopped with a singular matrix on HUP117. HFO rows need at least 400 Hz sampling.
