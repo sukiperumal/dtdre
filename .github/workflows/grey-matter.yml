@@ -1,0 +1,44 @@
+name: Grey-matter maps (IDEAS, CAT12)
+on:
+  push:
+    branches: [grey-matter-maps]
+permissions:
+  contents: read
+jobs:
+  cat12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (the CAT12 image is 18 GB)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Fetch software
+        run: |
+          docker pull -q jhuguetn/cat12:latest
+          pip install -q nibabel scipy numpy
+          git clone -q --depth 1 https://github.com/RongLiNeuroLab/Surgical-prediction /tmp/espt
+      - name: Segment scans
+        run: |
+          mkdir -p "$PWD/work" && cp tools/grey_matter/seg.m work/
+          one() {
+            s=$1; d=$PWD/work/$s; mkdir -p "$d"
+            curl -sf --retry 3 "https://s3.amazonaws.com/openneuro.org/ds005602/sub-$s/anat/sub-${s}_T1w.nii.gz" | gunzip > "$d/s$s.nii" || { echo "no T1: $s"; return 0; }
+            timeout 3600 docker run --rm --name "c$s" -v "$PWD/work:/d" jhuguetn/cat12:latest -b /d/seg.m "/d/$s/s$s.nii" > "$d/log.txt" 2>&1 || { echo "failed: $s"; docker kill "c$s" >/dev/null 2>&1; }
+            sudo find "$d" \( -name 'mwp2*' -o -name 'p0*' -o -name 'wm*' -o -name 'y_*' -o -name 'ns*' -o -name 's[0-9]*.nii' \) -delete || true
+            echo "finished $s"
+          }
+          export -f one
+          { seq 1 463; seq 4001 4100; } | awk -v k=${{ matrix.shard }} 'NR%20==k' | xargs -P 3 -I{} bash -c 'one {}'
+      - name: Region averages
+        if: always()
+        run: python tools/grey_matter/regions.py "$(find /tmp/espt -name 246_mask.nii | head -1)" work gm_${{ matrix.shard }}.csv && wc -l gm_${{ matrix.shard }}.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gm_${{ matrix.shard }}
+          path: gm_${{ matrix.shard }}.csv
