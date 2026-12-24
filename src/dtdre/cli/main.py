@@ -325,19 +325,28 @@ def verify_run(run_dir: Path) -> list[str]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="dtdre", description="DTDRE M0 synthetic validation tools")
+    parser = argparse.ArgumentParser(prog="dtdre", description="DTDRE validation and IDEAS ingestion tools")
     subparsers = parser.add_subparsers(dest="command", required=True)
     demo = subparsers.add_parser("demo", help="run the deterministic synthetic chain experiment")
     demo.add_argument("--config", type=Path, required=True)
     demo.add_argument("--out", type=Path, required=True)
     verify = subparsers.add_parser("verify", help="verify hashes and metrics in an M0 run")
     verify.add_argument("--run", type=Path, required=True)
+    audit = subparsers.add_parser("audit-m11", help="run the outcome-blinded IDEAS M1.1 audit")
+    audit.add_argument("--data-root", type=Path, required=True)
+    audit.add_argument("--output-root", type=Path)
+    audit.add_argument("--workers", type=int, default=1)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.command == "audit-m11":
+            from dtdre.ingest.ideas_m11 import run_m11_audit
+
+            run_m11_audit(args.data_root, args.output_root, workers=args.workers)
+            return 0
         if args.command == "demo":
             run_dir = run_demo(args.config, args.out)
             failures = verify_run(run_dir)

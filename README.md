@@ -1,9 +1,7 @@
 # DTDRE — Digital Twins for Drug-Resistant Epilepsy
 
 Research software for reproducible, outcome-blinded structural network experiments.
-The current implementation is **M0 only**: a validated synthetic network, deterministic
-propagation, virtual resection, paired metrics, QC, manifests, visualisations, and reports.
-It does not load patient data or estimate clinical outcomes.
+The current implementation includes **M0** synthetic validation and **M1.1** outcome-blinded IDEAS I/II dataset auditing. Patient simulation and prognosis modelling remain outside the implemented scope.
 
 ## Environment and installation
 
@@ -14,7 +12,7 @@ in `pyproject.toml`; `.venv/` is isolated and must not be committed.
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install pip==26.3.1
-python -m pip install -e '.[test]'
+python -m pip install -e '.[test,audit]'
 ```
 
 ## Reproduce the M0 acceptance experiment
@@ -39,4 +37,14 @@ node denominator and treats a removed initiation region as zero postoperative re
 See [docs/DTDRE_LLD.md](docs/DTDRE_LLD.md) and the generated run report for the exact contract.
 
 Do not use the synthetic spread score as a seizure-freedom probability, clinical effect estimate,
-or patient-specific recommendation. M1/M2/M3 are intentionally not implemented.
+or patient-specific recommendation. M1.2, M2 and M3 are outside the current implementation.
+
+## Run the M1.1 IDEAS audit
+
+```bash
+dtdre audit-m11 --data-root ~/Documents/dtdre-data --workers 6
+```
+
+The command uses the local downloaded release and writes the full audit to `derived/M1.1/` under the external data root. It verifies archive and extracted-member integrity, audits every connectivity matrix, checks named ROI correspondence, preserves original resection values under two conditional unit interpretations, and reconciles participant availability while keeping clinical endpoint classes blinded. All 13 tables/reports and 10 PNG/PDF figure pairs are verified at completion.
+
+The findings report records the scientific gates independently from successful audit execution. Additional T1/atlas derivatives, unit confirmation and independently reviewed anatomical alignment are required before selecting pilot cases.
