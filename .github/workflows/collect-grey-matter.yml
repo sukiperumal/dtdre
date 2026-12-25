@@ -1,0 +1,23 @@
+name: Collect grey-matter region averages
+on:
+  push:
+    branches: [grey-matter-maps]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: "51665032037"
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir parts results
+          gh run download "$RUN" --dir parts
+          awk 'FNR==1&&NR>1{next}1' parts/*/gm_*.csv > results/ideas_grey_matter_regions.csv
+          rm -r parts; wc -l results/*.csv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results && git commit -m "Add IDEAS grey-matter region averages (run $RUN)" && git push
