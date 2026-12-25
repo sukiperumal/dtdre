@@ -1,5 +1,7 @@
 name: Grey-matter maps (IDEAS, CAT12)
-on: workflow_dispatch
+on:
+  push:
+    branches: [grey-matter-maps]
 permissions:
   contents: read
 jobs:
@@ -26,7 +28,9 @@ jobs:
           one() {
             s=$1; d=$PWD/work/$s; mkdir -p "$d"
             curl -sf --retry 3 "https://s3.amazonaws.com/openneuro.org/ds005602/sub-$s/anat/sub-${s}_T1w.nii.gz" | gunzip > "$d/s$s.nii" || { echo "no T1: $s"; return 0; }
+            python tools/grey_matter/fill.py "$d/s$s.nii" || { echo "fill failed: $s"; return 0; }
             timeout 3600 docker run --rm --name "c$s" -v "$PWD/work:/d" jhuguetn/cat12:latest -b /d/seg.m "/d/$s/s$s.nii" > "$d/log.txt" 2>&1 || { echo "failed: $s"; docker kill "c$s" >/dev/null 2>&1; }
+            grep -q "strongly masked" "$d"/report/catlog*.txt && echo "still masked: $s"
             sudo find "$d" \( -name 'mwp2*' -o -name 'p0*' -o -name 'wm*' -o -name 'y_*' -o -name 'ns*' -o -name 's[0-9]*.nii' \) -delete || true
             echo "finished $s"
           }
@@ -40,3 +44,21 @@ jobs:
         with:
           name: gm_${{ matrix.shard }}
           path: gm_${{ matrix.shard }}.csv
+  collect:
+    needs: cat12
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - run: |
+          mkdir -p results
+          awk 'FNR==1&&NR>1{next}1' parts/*/gm_*.csv > results/ideas_grey_matter_regions.csv
+          rm -r parts; wc -l results/*.csv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results && git commit -m "Update IDEAS grey-matter region averages (run ${{ github.run_id }})" && git push
