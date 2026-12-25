@@ -1,7 +1,5 @@
 name: Grey-matter maps (IDEAS, CAT12)
-on:
-  push:
-    branches: [grey-matter-maps]
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
