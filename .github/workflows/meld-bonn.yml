@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 18
       matrix:
         subject: ${{ fromJSON(needs.list.outputs.subjects) }}
     env:
