@@ -26,6 +26,7 @@ jobs:
         run: |
           docker pull -q $IMAGE
           curl -sfL --retry 3 -o data.zip $DATA_ZIP && mkdir data parts && unzip -q data.zip -d data && rm data.zip
+          rm -f data/list_subjects.txt data/demographics_file.csv  # examples that ship with the software
           curl -sf -o tools/meld/participants.tsv https://s3.amazonaws.com/openneuro.org/ds004199/participants.tsv
           for r in $(tail -n +2 tools/meld/stage2.txt); do gh run download $r -p 'feat_*' -D parts/$r; done
           mkdir lic && printf '%s\n' "$FS" > lic/license.txt && printf '%s\n' "$ML" > lic/meld_license.txt
@@ -68,6 +69,7 @@ jobs:
           pip install -q nibabel scipy numpy
           docker pull -q $IMAGE
           curl -sfL --retry 3 -o data.zip $DATA_ZIP && mkdir data masks && unzip -q data.zip -d data && rm data.zip
+          rm -f data/list_subjects.txt data/demographics_file.csv  # examples that ship with the software
           gh run download ${{ github.run_id }} -n combat -D combat
           cp combat/*.csv combat/*.txt data/ && cp -r combat/MELD_* data/output/preprocessed_surf_data/
           mkdir lic && printf '%s\n' "$FS" > lic/license.txt && printf '%s\n' "$ML" > lic/meld_license.txt

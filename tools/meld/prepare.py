@@ -15,7 +15,7 @@ parts, data, tsv, scans, mode = sys.argv[1:6]
 people = {r["participant_id"]: r for r in csv.DictReader(open(tsv, encoding="utf-8-sig"), delimiter="\t")}
 t1 = {line.split("\t")[0]: line.split("\t")[1] for line in open(scans)}
 rows = {}
-for path in sorted(glob.glob(f"{parts}/**/MELD_noHarmo/noHarmo_patient_featurematrix.hdf5", recursive=True)):
+for path in sorted(glob.glob(f"{parts}/**/noHarmo_patient_featurematrix.hdf5", recursive=True)):
     with h5py.File(path, "r") as src:
         for sub in src["noHarmo/XT/patient"]:
             # iso08 scans come from the TrioTim, sag111 scans from the Trio; 7 controls had sag111 on the TrioTim
@@ -30,6 +30,8 @@ for path in sorted(glob.glob(f"{parts}/**/MELD_noHarmo/noHarmo_patient_featurema
             age = 5 * int(people[sub]["age_scan"]) - 2
             sex = {"F": "female", "M": "male"}[people[sub]["sex"]]
             rows.setdefault(code, []).append([sub, code, group, age, sex, "XT"])
+if not rows:
+    sys.exit("no feature files found")
 for code, table in rows.items():
     with open(f"{data}/demographics_{code}.csv", "w", newline="") as f:
         w = csv.writer(f)
