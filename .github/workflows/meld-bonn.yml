@@ -34,6 +34,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Free disk space (the image is 18 GB)
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Add swap (one FreeSurfer step needs more than the 16 GB here)
+        run: |
+          sudo swapoff -a; sudo rm -f /mnt/swapfile /swapfile2
+          sudo fallocate -l 40G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 && sudo swapon /swapfile2
+          free -g; df -h /
       - name: Fetch software and scans
         run: |
           docker pull -q meldproject/meld_graph:v2.2.7
