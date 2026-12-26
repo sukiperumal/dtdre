@@ -92,7 +92,7 @@ jobs:
           name: scores_${{ steps.n.outputs.n }}
           path: |
             scores_*.csv
-            data/output/predictions_reports/*/predictions/vol_native/*.nii.gz
+            data/output/predictions_reports/*/predictions/*.nii.gz
   summary:
     needs: predict
     if: always()

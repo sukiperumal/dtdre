@@ -1,7 +1,7 @@
 """Compare MELD Graph clusters with the expert lesion masks, one CSV row per person.
 
 usage: score.py REPORTS MASKS OUT.csv SUBJECT...
-REPORTS/<sub>/predictions/vol_native/{lh,rh}.prediction.nii.gz come from the software; MASKS/<sub>*_roi.nii.gz
+REPORTS/<sub>/predictions/{lh,rh}.prediction.nii.gz come from the software; MASKS/<sub>*_roi.nii.gz
 are the expert masks. Both carry scanner coordinates, so they are compared in millimetres.
 Detected (as in the paper): a cluster overlaps the mask or lies within 20 mm of it.
 """
@@ -24,7 +24,7 @@ rows = []
 for sub in sys.argv[4:]:
     clusters = []
     for hemi in ("lh", "rh"):
-        img = nb.load(f"{reports}/{sub}/predictions/vol_native/{hemi}.prediction.nii.gz")
+        img = nb.load(f"{reports}/{sub}/predictions/{hemi}.prediction.nii.gz")
         lab = np.squeeze(np.asarray(img.dataobj)).round().astype(int)
         # the software marks the most salient part of cluster k as 100 * k, so fold it back into the cluster
         lab = np.where(lab >= 100, lab // 100, lab)
