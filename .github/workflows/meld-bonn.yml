@@ -54,7 +54,9 @@ jobs:
             meldproject/meld_graph:v2.2.7 python scripts/new_patient_pipeline/run_script_segmentation.py -id "$S" --fastsurfer
           rm -r "$RUNNER_TEMP/lic"
           sudo chown -R "$USER" data
-          find data/output/preprocessed_surf_data -name '*.hdf5' | grep . 
+          # the software exits with 0 even when a step fails, so check for this person's own features
+          find data/output/preprocessed_surf_data/MELD_noHarmo -name '*.hdf5' | grep .
+          tail -n 40 "data/output/fs_outputs/$S/scripts/recon-all.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,0 +1,16 @@
+name: MELD Graph, read saved output
+on:
+  push:
+    branches: [meld-bonn]
+    paths: [tools/meld/inspect.sh]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/meld/inspect.sh
