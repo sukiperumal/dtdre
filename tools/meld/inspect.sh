@@ -1,6 +1,6 @@
 # How much memory does mris_sample_parc need? Uses the surfaces from the first test run.
 sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-sudo swapoff -a; sudo fallocate -l 45G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap -q /swapfile2 && sudo swapon /swapfile2
+bash tools/meld/swap.sh
 docker pull -q meldproject/meld_graph:v2.2.7
 gh run download 51924232216 -n meld_sub-00058 -D out
 mkdir -p "$RUNNER_TEMP/lic" in; printf '%s\n' "$FS" > "$RUNNER_TEMP/lic/license.txt"
@@ -15,11 +15,13 @@ one() {
   p=$!; m=0; t=0
   while kill -0 $p 2>/dev/null; do
     v=$(awk '/VmRSS|VmSwap/{s+=$2}END{print int(s/1024)}' /proc/$p/status 2>/dev/null); [ "${v:-0}" -gt $m ] && m=$v
-    [ $((t%15)) = 0 ] && echo "$1 $2 t=$t MB=$v"; sleep 1; t=$((t+1)); [ $t -gt 600 ] && kill -9 $p
+    [ $((t%15)) = 0 ] && echo "$1 $2 t=$t MB=$v"; sleep 1; t=$((t+1)); [ $t -gt 420 ] && kill -9 $p
   done
   wait $p; echo "RESULT $1 opts=[$2] exit=$? seconds=$t peakMB=$m"; tail -3 /tmp/l.txt
 }
 one rh "-f 5" A
 one lh "-f 5" A
 X
-docker run --rm -v "$PWD/out:/out" -v "$PWD/in:/in" -v "$RUNNER_TEMP/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt --entrypoint bash meldproject/meld_graph:v2.2.7 /in/go.sh
+# cap the container's RAM so that it swaps instead of starving the machine
+( while sleep 20; do free -m | awk '/Mem|Swap/{printf "%s used=%s free=%s  ",$1,$3,$4}END{print ""}'; grep -H . /sys/block/zram0/mm_stat 2>/dev/null; done ) &
+docker run --rm --memory 12g --memory-swap -1 -v "$PWD/out:/out" -v "$PWD/in:/in" -v "$RUNNER_TEMP/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt --entrypoint bash meldproject/meld_graph:v2.2.7 /in/go.sh
