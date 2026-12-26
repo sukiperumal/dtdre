@@ -75,5 +75,8 @@ jobs:
             data/output/fs_outputs/${{ matrix.subject }}/scripts
             data/output/fs_outputs/${{ matrix.subject }}/label
             data/output/fs_outputs/${{ matrix.subject }}/mri/orig.mgz
+            data/output/fs_outputs/${{ matrix.subject }}/mri/orig/001.mgz
+            data/output/fs_outputs/${{ matrix.subject }}/mri/ribbon.mgz
+            data/output/fs_outputs/${{ matrix.subject }}/mri/aseg.mgz
             data/output/fs_outputs/${{ matrix.subject }}/mri/T1.mgz
             data/output/fs_outputs/${{ matrix.subject }}/mri/transforms
