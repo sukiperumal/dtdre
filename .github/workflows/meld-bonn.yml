@@ -64,6 +64,7 @@ jobs:
             data/output/preprocessed_surf_data
             data/output/fs_outputs/${{ matrix.subject }}/surf
             data/output/fs_outputs/${{ matrix.subject }}/xhemi
+            data/output/fs_outputs/${{ matrix.subject }}/surf_meld
             data/output/fs_outputs/${{ matrix.subject }}/scripts
             data/output/fs_outputs/${{ matrix.subject }}/label
             data/output/fs_outputs/${{ matrix.subject }}/mri/orig.mgz
