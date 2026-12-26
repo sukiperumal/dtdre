@@ -1,0 +1,71 @@
+name: MELD Graph on Bonn, stage 1
+on:
+  push:
+    branches: [meld-bonn]
+    paths: [tools/meld/subjects.txt]
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      subjects: ${{ steps.s.outputs.subjects }}
+    env:
+      FS: ${{ secrets.FREESURFER_LICENSE }}
+      ML: ${{ secrets.MELD_LICENSE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the licence secrets exist
+        run: test -n "$FS" -a -n "$ML" || { echo "Add the secrets FREESURFER_LICENSE and MELD_LICENSE first"; exit 1; }
+      - id: s
+        run: echo "subjects=$(jq -Rnc '[inputs|select(length>0)]' tools/meld/subjects.txt)" >> "$GITHUB_OUTPUT"
+  segment:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        subject: ${{ fromJSON(needs.list.outputs.subjects) }}
+    env:
+      S: ${{ matrix.subject }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (the image is 18 GB)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Fetch software and scans
+        run: |
+          docker pull -q meldproject/meld_graph:v2.2.7
+          curl -sfL --retry 3 -o data.zip https://github.com/MELDProject/meld_graph/releases/download/meld_graph_data/meld_graph_data.zip
+          mkdir data && unzip -q data.zip -d data && rm data.zip
+          mkdir -p "data/input/$S/anat"
+          for f in $(awk -v s="$S" '$1==s{print $2,$3}' tools/meld/scans.tsv); do
+            curl -sf --retry 3 -o "data/input/$S/anat/$(basename "$f")" "https://s3.amazonaws.com/openneuro.org/$f"
+          done
+          ls -la "data/input/$S/anat"
+      - name: Segment and extract features
+        env:
+          FS: ${{ secrets.FREESURFER_LICENSE }}
+          ML: ${{ secrets.MELD_LICENSE }}
+        run: |
+          mkdir "$RUNNER_TEMP/lic" && printf '%s\n' "$FS" > "$RUNNER_TEMP/lic/license.txt" && printf '%s\n' "$ML" > "$RUNNER_TEMP/lic/meld_license.txt"
+          docker run --rm -v "$PWD/data:/data" -v "$RUNNER_TEMP/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt -e MELD_LICENSE=/lic/meld_license.txt \
+            meldproject/meld_graph:v2.2.7 python scripts/new_patient_pipeline/run_script_segmentation.py -id "$S" --fastsurfer
+          rm -r "$RUNNER_TEMP/lic"
+          sudo chown -R "$USER" data
+          find data/output/preprocessed_surf_data -name '*.hdf5' | grep . 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meld_${{ matrix.subject }}
+          retention-days: 14
+          path: |
+            data/output/preprocessed_surf_data
+            data/output/fs_outputs/${{ matrix.subject }}/surf
+            data/output/fs_outputs/${{ matrix.subject }}/xhemi
+            data/output/fs_outputs/${{ matrix.subject }}/scripts
+            data/output/fs_outputs/${{ matrix.subject }}/label
+            data/output/fs_outputs/${{ matrix.subject }}/mri/orig.mgz
+            data/output/fs_outputs/${{ matrix.subject }}/mri/T1.mgz
+            data/output/fs_outputs/${{ matrix.subject }}/mri/transforms
