@@ -1,9 +1,13 @@
 """Group results only. usage: summarise.py participants.tsv expected_ids.txt SCORES.csv..."""
 import csv
 import math
+import pathlib
 import sys
 
 people = {r["participant_id"]: r for r in csv.DictReader(open(sys.argv[1], encoding="utf-8-sig"), delimiter="\t")}
+# patients scanned with the sag111 sequence were on the older Trio, the rest on the TrioTim
+scans = pathlib.Path(__file__).with_name("scans.tsv").read_text().splitlines()
+older = {line.split("\t")[0] for line in scans if "sag111" in line.split("\t")[1]}
 expected = open(sys.argv[2]).read().split()
 got = {r["sub"]: r for f in sys.argv[3:] for r in csv.DictReader(open(f))}
 
@@ -31,6 +35,8 @@ groups = {
     "histology confirmed and Engel IA at one year": [
         s for s in pat if people[s]["histopathology"] in ("IIa", "IIb") and people[s]["1year_outcome"] == "IA"],
     "MRI read as normal": [s for s in pat if people[s]["mri_diagnosis"] == "none"],
+    "scanned on the older Trio": [s for s in pat if s in older],
+    "scanned on the TrioTim": [s for s in pat if s not in older],
 }
 for name, g in groups.items():
     print(f"{name}: within 20 mm {wilson(sum(near(got[s]) for s in g), len(g))};",
