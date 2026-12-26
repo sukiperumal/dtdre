@@ -1,0 +1,104 @@
+name: MELD Graph on Bonn, stage 2
+# tools/meld/stage2.txt: first line "harmo" or "noharmo", then the stage 1 run IDs, one per line
+on:
+  push:
+    branches: [meld-bonn]
+    paths: [tools/meld/stage2.txt]
+permissions:
+  contents: read
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  FS: ${{ secrets.FREESURFER_LICENSE }}
+  ML: ${{ secrets.MELD_LICENSE }}
+  IMAGE: meldproject/meld_graph:v2.2.7
+  DATA_ZIP: https://github.com/MELDProject/meld_graph/releases/download/meld_graph_data/meld_graph_data.zip
+jobs:
+  features:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; bash tools/meld/swap.sh
+      - name: Merge features and harmonise
+        run: |
+          docker pull -q $IMAGE
+          curl -sfL --retry 3 -o data.zip $DATA_ZIP && mkdir data parts && unzip -q data.zip -d data && rm data.zip
+          curl -sf -o tools/meld/participants.tsv https://s3.amazonaws.com/openneuro.org/ds004199/participants.tsv
+          for r in $(tail -n +2 tools/meld/stage2.txt); do gh run download $r -p 'feat_*' -D parts/$r; done
+          mkdir lic && printf '%s\n' "$FS" > lic/license.txt && printf '%s\n' "$ML" > lic/meld_license.txt
+          run() { docker run --rm --memory 13g --memory-swap -1 -v "$PWD/data:/data" -v "$PWD/lic:/lic:ro" -v "$PWD:/w" -e FS_LICENSE=/lic/license.txt -e MELD_LICENSE=/lic/meld_license.txt $IMAGE "$@"; }
+          run python /w/tools/meld/prepare.py /w/parts /data /w/tools/meld/participants.tsv /w/tools/meld/scans.tsv "$(head -1 tools/meld/stage2.txt)"
+          for f in data/list_*.txt; do
+            c=$(basename $f .txt); c=${c#list_}
+            run python scripts/new_patient_pipeline/run_script_preprocessing.py -harmo_code $c -ids list_$c.txt -demos demographics_$c.csv --skip_feature_plotting
+          done
+          rm -r lic; sudo chown -R "$USER" data
+          mkdir out && cp data/list_*.txt data/demographics_*.csv out/ 
+          (cd data/output/preprocessed_surf_data && find . -name '*_featurematrix_combat.hdf5' -not -path '*TEST*' | cpio -pdm ../../../out)
+          ls -laR out
+      - id: s
+        run: |
+          # shards of up to 9 people who share a harmonisation code: "code:sub sub sub"
+          for f in out/list_*.txt; do c=$(basename $f .txt); xargs -n 9 < $f | sed "s/^/${c#list_}:/"; done | jq -Rnc '[inputs]' > shards.json
+          echo "shards=$(cat shards.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: combat
+          path: out
+  predict:
+    needs: features
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: ${{ fromJSON(needs.features.outputs.shards) }}
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; bash tools/meld/swap.sh
+      - name: Predict and score
+        run: |
+          code=${SHARD%%:*}; subs=${SHARD#*:}
+          pip install -q nibabel scipy numpy
+          docker pull -q $IMAGE
+          curl -sfL --retry 3 -o data.zip $DATA_ZIP && mkdir data masks && unzip -q data.zip -d data && rm data.zip
+          gh run download ${{ github.run_id }} -n combat -D combat
+          cp combat/*.csv combat/*.txt data/ && cp -r combat/MELD_* data/output/preprocessed_surf_data/
+          mkdir lic && printf '%s\n' "$FS" > lic/license.txt && printf '%s\n' "$ML" > lic/meld_license.txt
+          for s in $subs; do
+            for r in $(tail -n +2 tools/meld/stage2.txt); do gh run download $r -n meld_$s -D art 2>/dev/null && break; done
+            mv art/fs_outputs/$s data/output/fs_outputs/ && rm -r art
+            t1=$(awk -v s=$s '$1==s{print $3}' tools/meld/scans.tsv)
+            curl -sf -o masks/$(basename ${t1%.nii.gz})_roi.nii.gz "https://s3.amazonaws.com/openneuro.org/${t1%.nii.gz}_roi.nii.gz" || echo "no mask: $s"
+            docker run --rm --memory 13g --memory-swap -1 -v "$PWD/data:/data" -v "$PWD/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt -e MELD_LICENSE=/lic/meld_license.txt $IMAGE \
+              python scripts/new_patient_pipeline/run_script_prediction.py -harmo_code $code -id $s -demos demographics_$code.csv --no_report || echo "prediction failed: $s"
+            sudo chown -R "$USER" data
+            python tools/meld/score.py data/output/predictions_reports masks scores_$s.csv $s || echo "scoring failed: $s"
+            sudo rm -rf data/output/fs_outputs/$s
+          done
+          rm -r lic; ls scores_*.csv
+      - id: n
+        run: echo "n=$(echo "$SHARD" | md5sum | cut -c1-10)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scores_${{ steps.n.outputs.n }}
+          path: |
+            scores_*.csv
+            data/output/predictions_reports/*/predictions/vol_native/*.nii.gz
+  summary:
+    needs: predict
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sf -o p.tsv https://s3.amazonaws.com/openneuro.org/ds004199/participants.tsv
+          gh run download ${{ github.run_id }} -p 'scores_*' -D s
+          cut -f1 tools/meld/scans.tsv > expected.txt
+          python tools/meld/summarise.py p.tsv expected.txt $(find s -name 'scores_sub*.csv')

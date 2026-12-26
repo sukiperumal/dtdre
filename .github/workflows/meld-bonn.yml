@@ -34,11 +34,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Free disk space (the image is 18 GB)
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
-      - name: Add swap (one FreeSurfer step needs more than the 16 GB here)
-        run: |
-          sudo swapoff -a; sudo rm -f /mnt/swapfile /swapfile2
-          sudo fallocate -l 40G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 && sudo swapon /swapfile2
-          free -g; df -h /
+      - name: Make room in memory for mris_sample_parc
+        run: bash tools/meld/swap.sh
       - name: Fetch software and scans
         run: |
           docker pull -q meldproject/meld_graph:v2.2.7
@@ -55,13 +52,18 @@ jobs:
           ML: ${{ secrets.MELD_LICENSE }}
         run: |
           mkdir "$RUNNER_TEMP/lic" && printf '%s\n' "$FS" > "$RUNNER_TEMP/lic/license.txt" && printf '%s\n' "$ML" > "$RUNNER_TEMP/lic/meld_license.txt"
-          docker run --rm -v "$PWD/data:/data" -v "$RUNNER_TEMP/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt -e MELD_LICENSE=/lic/meld_license.txt \
+          docker run --rm --memory 13g --memory-swap -1 -v "$PWD/data:/data" -v "$RUNNER_TEMP/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt -e MELD_LICENSE=/lic/meld_license.txt \
             meldproject/meld_graph:v2.2.7 python scripts/new_patient_pipeline/run_script_segmentation.py -id "$S" --fastsurfer
           rm -r "$RUNNER_TEMP/lic"
           sudo chown -R "$USER" data
           # the software exits with 0 even when a step fails, so check for this person's own features
           find data/output/preprocessed_surf_data/MELD_noHarmo -name '*.hdf5' | grep .
           tail -n 40 "data/output/fs_outputs/$S/scripts/recon-all.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feat_${{ matrix.subject }}
+          retention-days: 30
+          path: data/output/preprocessed_surf_data/MELD_noHarmo
       - uses: actions/upload-artifact@v4
         if: always()
         with:
