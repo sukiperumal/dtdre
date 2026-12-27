@@ -52,7 +52,7 @@ jobs:
           ML: ${{ secrets.MELD_LICENSE }}
         run: |
           mkdir "$RUNNER_TEMP/lic" && printf '%s\n' "$FS" > "$RUNNER_TEMP/lic/license.txt" && printf '%s\n' "$ML" > "$RUNNER_TEMP/lic/meld_license.txt"
-          docker run --rm --memory 13g --memory-swap -1 -v "$PWD/data:/data" -v "$RUNNER_TEMP/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt -e MELD_LICENSE=/lic/meld_license.txt \
+          docker run --rm --memory 12g --memory-swap -1 -v "$PWD/data:/data" -v "$RUNNER_TEMP/lic:/lic:ro" -e FS_LICENSE=/lic/license.txt -e MELD_LICENSE=/lic/meld_license.txt \
             meldproject/meld_graph:v2.2.7 python scripts/new_patient_pipeline/run_script_segmentation.py -id "$S" --fastsurfer
           rm -r "$RUNNER_TEMP/lic"
           sudo chown -R "$USER" data
