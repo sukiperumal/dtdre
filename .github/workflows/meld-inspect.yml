@@ -9,10 +9,11 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
       FS: ${{ secrets.FREESURFER_LICENSE }}
+      ML: ${{ secrets.MELD_LICENSE }}
     steps:
       - uses: actions/checkout@v4
       - run: bash tools/meld/inspect.sh

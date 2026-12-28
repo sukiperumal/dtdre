@@ -74,7 +74,7 @@ jobs:
           cp combat/*.csv combat/*.txt data/ && cp -r combat/MELD_* data/output/preprocessed_surf_data/
           mkdir lic && printf '%s\n' "$FS" > lic/license.txt && printf '%s\n' "$ML" > lic/meld_license.txt
           for s in $subs; do
-            for r in $(tail -n +2 tools/meld/stage2.txt); do gh run download $r -n meld_$s -D art 2>/dev/null && break; done
+            for r in $(tail -n +2 tools/meld/stage2.txt | tac); do gh run download $r -n meld_$s -D art 2>/dev/null && break; done
             mv art/fs_outputs/$s data/output/fs_outputs/ && rm -r art
             t1=$(awk -v s=$s '$1==s{print $3}' tools/meld/scans.tsv)
             curl -sf -o masks/$(basename ${t1%.nii.gz})_roi.nii.gz "https://s3.amazonaws.com/openneuro.org/${t1%.nii.gz}_roi.nii.gz" || echo "no mask: $s"
